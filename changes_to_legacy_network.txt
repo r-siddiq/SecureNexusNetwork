@@ -1,0 +1,133 @@
+﻿Added import:
+from mininet.term import makeTerm 
+Reason: Needed to use makeTerm api.
+
+
+Added import:
+import time
+Reason: Needed to use sleep function.
+
+
+Added import:
+import subprocess
+Reason: Needed to run shell commands within script.
+
+
+Added immediately after imports:
+subprocess.run(["sudo", "-E", "python3", "certificate_generation.py"])
+Reason: Runs the certificate generation script.
+
+
+Moved switches s1 and s2 instantiations before router instantiations.
+Reason: Switches must be instantiated before routers to build properly in MiniEdit.
+
+
+Changed: r5 = net.addHost('r5', cls=Node, ip='0.0.0.0')
+To:      r5 = net.addHost('r5', cls=Node, ip='10.0.1.3/24')
+Reason: Assign router r5 IP address to 10.0.1.3/24. Part of subnet 10.0.1.0/24. Needed for forwarding packets.
+
+
+Changed: r4 = net.addHost('r4', cls=Node, ip='0.0.0.0')
+To:      r4 = net.addHost('r4', cls=Node, ip='192.168.0.2/30')
+Reason: Assign router r4 IP address to 192.168.0.2/30. Part of subnet 192.168.0.0/30. Needed for forwarding packets.
+
+
+Changed: r3 = net.addHost('r3', cls=Node, ip='0.0.0.0')
+To:      r3 = net.addHost('r3', cls=Node, ip='10.0.0.3/24')
+Reason: Assign router r3 IP address to 10.0.0.3/24. Part of subnet 10.0.0.0/24. Needed for forwarding packets.
+
+
+Changed: h1 = net.addHost('h1', cls=Host, ip='10.0.0.1', defaultRoute=None)
+To:      h1 = net.addHost('h1', cls=Host, ip='10.0.0.1/24', defaultRoute='via 10.0.0.3')
+Reason: Set host h1’s default route to router r3. Remove ambiguity by adding a CIDR subnet mask in the ip. Needed for forwarding packets from h1 to r3.
+
+
+Changed: h2 = net.addHost('h2', cls=Host, ip='10.0.0.2', defaultRoute=None)
+To:      h2 = net.addHost('h2', cls=Host, ip='10.0.0.2/24', defaultRoute='via 10.0.0.3')
+Reason: Set host h2’s default route to router r3. Remove ambiguity by adding a CIDR subnet mask in the ip. Needed for forwarding packets from h1 to r3.
+
+
+Changed: h3 = net.addHost('h3', cls=Host, ip='10.0.0.3', defaultRoute=None)
+To:      h3 = net.addHost('h3', cls=Host, ip='10.0.1.1/24', defaultRoute='via 10.0.1.3')
+Reason: Set host h3’s default route to router r5. Remove ambiguity by adding a CIDR subnet mask in the ip. Needed for forwarding packets from h3 to r5.
+
+
+Changed: h4 = net.addHost('h4', cls=Host, ip='10.0.0.4', defaultRoute=None)
+To:      h4 = net.addHost('h4', cls=Host, ip='10.0.1.2/24', defaultRoute='via 10.0.1.3')
+Reason: Set host h4’s default route to router r5. Remove ambiguity by adding a CIDR subnet mask in the ip. Needed for forwarding packets from h4 to r5.
+
+
+Changed: net.addLink(r3, r4)
+To:      net.addLink(r3, r4, intfName1='r3-eth1', params1={'ip': '192.168.0.1/30'}, intfName2='r4-eth0', params2={'ip': '192.168.0.2/30'})
+Reason: Assign IP addresses for interfaces r3-eth1 and r4-eth0. Interface r3-eth1’s IP is 192.168.0.1/30. Interface r4-eth0’s IP is 192.168.0.2/30. Needed for properly linking routers.
+
+
+Changed: net.addLink(r4, r5)
+To:      net.addLink(r4, r5, intfName1='r4-eth1', params1={'ip': '192.168.1.1/30'}, intfName2='r5-eth1', params2={'ip': '192.168.1.2/30'})
+Reason: Assign IP addresses for interfaces r4-eth1 and r5-eth1. Interface r4-eth1’s IP is 192.168.1.1/30. Interfacer5-eth1’s IP is 192.168.1.2/30. Needed for properly linking routers.
+
+
+After:
+        info('*** Starting network\n')
+        net.build()
+Added:
+        net['r3'].cmd('ip route add 10.0.1.0/24 via 192.168.0.2 dev r3-eth1')
+        net['r3'].cmd('ip route add 192.168.1.0/30 via 192.168.0.2 dev r3-eth1')
+        net['r4'].cmd('ip route add 10.0.0.0/24 via 192.168.0.1 dev r4-eth0')
+        net['r4'].cmd('ip route add 10.0.1.0/24 via 192.168.1.2 dev r4-eth1')
+        net['r5'].cmd('ip route add 10.0.0.0/24 via 192.168.1.1 dev r5-eth1')
+        net['r5'].cmd('ip route add 192.168.0.0/30 via 192.168.1.1 dev r5-eth1')
+Reason:
+Add static routes for routers. Needed to properly set routes to the desired destinations for each  router. 
+When going to subnet 10.0.1.0/24 from r3, the next hop is 192.168.0.2 going from r3-eth1.
+When going to subnet 192.168.1.0/30 from r3, the next hop is 192.168.0.2 going from r3-eth1.
+When going to subnet 10.0.0.0/24 from r4, the next hop is 192.168.0.1 going from r4-eth0.
+When going to subnet 10.0.1.0/24 from r4, the next hop is 192.168.1.2 going from r4-eth1.
+When going to subnet 10.0.0.0/24 from r5, the next hop is192.168.1.1 going from r5-eth1.
+When going to subnet 192.168.0.0/30 from r5, the next hop is192.168.1.1 going from r5-eth1.
+
+
+After:
+info('*** Post configure switches and hosts\n')
+Added:
+try:
+	makeTerm(h4, title='Node', term='xterm', display=None, cmd='python3 tpa4_chat_server.py; bash')
+	print("Xterm for h4 started successfully.")
+except Exception as e:
+	print(f"Failed to start xterm for h4: {e}")
+time.sleep(1)
+try:
+	makeTerm(h1, title='Node', term='xterm', display=None, cmd='python3 tpa4_chat_client.py; bash')
+	print("Xterm for h1 started successfully.")
+except Exception as e:
+	print(f"Failed to start xterm for h1: {e}")
+time.sleep(1)
+
+
+try:
+	makeTerm(h2, title='Node', term='xterm', display=None, cmd='python3 tpa4_chat_client.py; bash')
+	print("Xterm for h2 started successfully.")
+except Exception as e:
+	print(f"Failed to start xterm for h2: {e}")
+time.sleep(1)
+
+
+try:
+	makeTerm(h3, title='Node', term='xterm', display=None, cmd='python3 tpa4_chat_client.py; bash')
+	print("Xterm for h3 started successfully.")
+except Exception as e:
+	print(f"Failed to start xterm for h3: {e}")
+
+
+Reason: Automatically starts xterm windows for the server and three chat clients. h4 runs the server. h1, h2 and h3 run the clients. Wrapped in try except blocks to handle exceptions. Sleep for one second between opening windows to help open the windows in the proper order.
+
+
+After:
+        net.stop()
+Added:
+        net.stopXterms()
+Reason: Ensures that the xterm widows properly close when exiting the simulation.
+
+
+Added comments throughout file.
+Reason: Comments added to clarify what code is doing.

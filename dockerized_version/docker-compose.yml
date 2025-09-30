@@ -1,0 +1,174 @@
+name: dockerized_version
+
+volumes:
+  certs: {}
+
+networks:
+  net_a: {}
+  net_b: {}
+  default: {}
+
+services:
+  # ---------------------------------------------------------------------------
+  # Certificates generator
+  # ---------------------------------------------------------------------------
+  cert_gen:
+    image: debian:trixie-slim
+    container_name: "${COMPOSE_PROJECT_NAME:-dockerized_version}-cert_gen-1"
+    command: >
+      sh -lc 'set -e
+        apt-get update;
+        apt-get install -y --no-install-recommends openssl;
+        rm -rf /var/lib/apt/lists/*;
+
+        # CA
+        openssl genrsa -out /certs/ca.key 4096;
+        openssl req -x509 -new -nodes -key /certs/ca.key -subj "/CN=SecureNexus-CA" -days 365 -out /certs/ca.crt;
+
+        # Server key + CSR with SANs
+        openssl genrsa -out /certs/server.key 2048;
+        printf "[v3_req]\nsubjectAltName=DNS:chat_server,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature,keyEncipherment\n" > /tmp/server_ext.cnf;
+        openssl req -new -key /certs/server.key -subj "/CN=chat_server" -out /certs/server.csr;
+
+        # Sign cert with SANs
+        openssl x509 -req -in /certs/server.csr -CA /certs/ca.crt -CAkey /certs/ca.key -CAcreateserial \
+          -out /certs/server.crt -days 365 -extfile /tmp/server_ext.cnf -extensions v3_req;
+
+        echo "Generated certs with SANs (chat_server, 127.0.0.1)"
+      '
+    volumes:
+      - certs:/certs
+    networks:
+      - default
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Router (optional)
+  # ---------------------------------------------------------------------------
+  r1:
+    image: alpine:3.19
+    container_name: r1
+    command: >
+      sh -eu -c '
+        # Ensure nc is available with -z (scan) support
+        if ! command -v nc >/dev/null 2>&1; then
+          echo "r1: installing busybox-extras for nc..."
+          apk add --no-cache busybox-extras >/dev/null
+        fi
+
+        echo "r1: waiting for chat_server:12000 to come up..."
+        until nc -z chat_server 12000 >/dev/null 2>&1; do
+          sleep 1
+        done
+
+        echo "r1: chat_server is up; monitoring until it goes down..."
+        while nc -z chat_server 12000 >/dev/null 2>&1; do
+          sleep 1
+        done
+
+        echo "r1: chat_server is down; exiting."
+      '
+    depends_on:
+      chat_server:
+        condition: service_started
+    restart: "no"
+    networks:
+      - net_a
+      # - net_b   # uncomment if you also attach r1 to net_b in your setup
+    # (optional) exit quicker on compose stop
+    stop_grace_period: 1s
+
+  # ---------------------------------------------------------------------------
+  # Chat Server
+  # ---------------------------------------------------------------------------
+  chat_server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chat_server
+    depends_on:
+      cert_gen:
+        condition: service_completed_successfully
+    environment:
+      - ROLE=server
+      - HOST=0.0.0.0
+      - PORT=12000
+      - SHUTDOWN_WHEN_IDLE=1
+    command:
+      - python
+      - chat_server_secure.py
+      - --host
+      - 0.0.0.0
+      - --port
+      - "12000"
+      - --certfile
+      - /certs/server.crt
+      - --keyfile
+      - /certs/server.key
+      - --cafile
+      - /certs/ca.crt
+      - --shutdown-when-idle
+    volumes:
+      - certs:/certs:rw
+    networks:
+      - net_a
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          python - <<'PY'
+          import ssl, socket
+          ctx = ssl.create_default_context(cafile='/certs/ca.crt')
+          with socket.create_connection(('127.0.0.1', 12000), 1) as s:
+              with ctx.wrap_socket(s, server_hostname='chat_server'):
+                  pass
+          print("ok")
+          PY
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Scripted Client 1
+  # ---------------------------------------------------------------------------
+  client1_demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: client1_demo
+    depends_on:
+      chat_server:
+        condition: service_healthy
+    environment:
+      - ROLE=client-scripted
+      - SERVER_HOST=chat_server
+      - PORT=12000
+      - SCRIPT=scripts/client1_messages.txt
+    volumes:
+      - certs:/certs:ro
+    networks:
+      - net_a
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Scripted Client 2
+  # ---------------------------------------------------------------------------
+  client2_demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: client2_demo
+    depends_on:
+      chat_server:
+        condition: service_healthy
+    environment:
+      - ROLE=client-scripted
+      - SERVER_HOST=chat_server
+      - PORT=12000
+      - SCRIPT=scripts/client2_messages.txt
+    volumes:
+      - certs:/certs:ro
+    networks:
+      - net_a
+    restart: "no"

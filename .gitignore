@@ -1,0 +1,85 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# TLS / PKI materials
+*.key
+*.csr
+*.crt
+*.pem
+*.der
+*.pfx
+*.p12
+*.srl
+*.old
+index.txt
+index.txt.attr
+serial
+serial.old
+
+# Cert directories generated at runtime
+**/certs/**
+dockerized_version/certs/**
+
+# Virtual environments
+venv/
+.env/
+.venv/
+env/
+ENV/
+
+# Distribution / packaging
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Unit test / coverage reports
+.coverage
+.tox/
+.nox/
+.pytest_cache/
+htmlcov/
+
+# IDEs / editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*.bak
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+
+# Docker
+dockerized_version/*/app/__pycache__/
+dockerized_version/*/app/*.pyc
+dockerized_version/*/app/*.pyo
+dockerized_version/*/app/*.pyd
+dockerized_version/*/app/*.log
+dockerized_version/*/app/*.tmp
+
+# Logs
+*.log
+*.out
+*.err
+
+# Shell artifacts
+*.sh~
+*.swp
+
+# Local environment overrides
+.env.local
+.env.*.local
+
+# Mininet / VM temp files
+oracle_vm_mininet_version/__pycache__/
+oracle_vm_mininet_version/*.log
+oracle_vm_mininet_version/*.tmp
